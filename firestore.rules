@@ -1,0 +1,329 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateId(id) {
+      return id is string && id.size() == 10 && id.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in ['lower', 'upper', 'full_body', 'crossfit'];
+    }
+
+    function isValidBiometricSource(src) {
+      return src is string && src in ['apple_watch', 'sheets', 'csv', 'manual'];
+    }
+
+    function isValidWorkoutSession(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'workoutId',
+          'categoryId',
+          'workoutTitle',
+          'completedAt',
+          'durationSec',
+          'completedSets',
+          'totalSets',
+          'totalReps',
+          'exerciseCount',
+          'exerciseNames',
+          'isRemix',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'workoutId',
+          'categoryId',
+          'workoutTitle',
+          'completedAt',
+          'durationSec',
+          'completedSets',
+          'totalSets',
+          'totalReps',
+          'exerciseCount',
+          'exerciseNames',
+          'isRemix',
+          'remixedFromTitle',
+          'effortRating',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidId(data.workoutId)
+        && isValidCategory(data.categoryId)
+        && data.workoutTitle is string && data.workoutTitle.size() >= 1 && data.workoutTitle.size() <= 160
+        && data.completedAt is string && data.completedAt.size() >= 1 && data.completedAt.size() <= 40
+        && data.durationSec is int && data.durationSec >= 1 && data.durationSec <= 86400
+        && data.completedSets is int && data.completedSets >= 0 && data.completedSets <= 200
+        && data.totalSets is int && data.totalSets >= 1 && data.totalSets <= 200
+        && data.totalReps is int && data.totalReps >= 0 && data.totalReps <= 20000
+        && data.exerciseCount is int && data.exerciseCount >= 1 && data.exerciseCount <= 25
+        && data.exerciseNames is list && data.exerciseNames.size() <= 25
+        && (data.exerciseNames.size() == 0 || (data.exerciseNames[0] is string && data.exerciseNames[0].size() <= 120))
+        && data.isRemix is bool
+        && (!('remixedFromTitle' in data) || (data.remixedFromTitle is string && data.remixedFromTitle.size() <= 160))
+        && (!('effortRating' in data) || (data.effortRating is int && data.effortRating >= 1 && data.effortRating <= 5))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutRemix(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'categoryId',
+          'title',
+          'subtitle',
+          'remixedFromId',
+          'remixedFromTitle',
+          'remixRationale',
+          'focusStyle',
+          'exercises',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'categoryId',
+          'title',
+          'subtitle',
+          'remixedFromId',
+          'remixedFromTitle',
+          'remixRationale',
+          'focusStyle',
+          'exercises',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidCategory(data.categoryId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.subtitle is string && data.subtitle.size() <= 200
+        && isValidId(data.remixedFromId)
+        && data.remixedFromTitle is string && data.remixedFromTitle.size() <= 160
+        && data.remixRationale is string && data.remixRationale.size() <= 400
+        && data.focusStyle is string && data.focusStyle.size() <= 80
+        && data.exercises is list && data.exercises.size() >= 1 && data.exercises.size() <= 25
+        && data.exercises[0] is map
+        && data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBiometricEntry(data, userId, dateId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'date',
+          'hrvMs',
+          'hrv30dAvg',
+          'rhrBpm',
+          'rhr30dAvg',
+          'sleepHours',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'date',
+          'hrvMs',
+          'hrv30dAvg',
+          'rhrBpm',
+          'rhr30dAvg',
+          'sleepHours',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidDateId(data.date) && data.date == dateId
+        && data.hrvMs is number && data.hrvMs >= 5 && data.hrvMs <= 300
+        && data.hrv30dAvg is number && data.hrv30dAvg >= 5 && data.hrv30dAvg <= 300
+        && data.rhrBpm is number && data.rhrBpm >= 25 && data.rhrBpm <= 180
+        && data.rhr30dAvg is number && data.rhr30dAvg >= 25 && data.rhr30dAvg <= 180
+        && data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24
+        && isValidBiometricSource(data.source)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReadinessSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'googleSheetInput',
+          'googleSheetTitle',
+          'appleWatchEnabled',
+          'lastSyncedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && (!('googleSheetInput' in data) || (data.googleSheetInput is string && data.googleSheetInput.size() <= 300))
+        && (!('googleSheetTitle' in data) || (data.googleSheetTitle is string && data.googleSheetTitle.size() <= 160))
+        && (!('appleWatchEnabled' in data) || data.appleWatchEnabled is bool)
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExerciseWeight(data, userId, exerciseKey) {
+      return data.keys().hasAll([
+          'ownerId',
+          'exerciseKey',
+          'exerciseName',
+          'lastWeightKg',
+          'lastReps',
+          'bestWeightKg',
+          'sessionsCount',
+          'lastLoggedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'exerciseKey',
+          'exerciseName',
+          'lastWeightKg',
+          'lastReps',
+          'bestWeightKg',
+          'sessionsCount',
+          'lastLoggedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidId(data.exerciseKey) && data.exerciseKey.size() <= 96 && data.exerciseKey == exerciseKey
+        && data.exerciseName is string && data.exerciseName.size() >= 1 && data.exerciseName.size() <= 120
+        && data.lastWeightKg is number && data.lastWeightKg >= 0 && data.lastWeightKg <= 500
+        && data.lastReps is int && data.lastReps >= 1 && data.lastReps <= 100
+        && data.bestWeightKg is number && data.bestWeightKg >= 0 && data.bestWeightKg <= 500
+        && data.sessionsCount is int && data.sessionsCount >= 1 && data.sessionsCount <= 10000
+        && data.lastLoggedAt is string && data.lastLoggedAt.size() >= 1 && data.lastLoggedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/workoutSessions/{sessionId} {
+      allow get: if isOwner(userId) && isValidId(sessionId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(sessionId)
+        && isValidWorkoutSession(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(sessionId)
+        && existing().ownerId == request.auth.uid
+        && isValidWorkoutSession(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'effortRating', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/workoutRemixes/{remixId} {
+      allow get: if isOwner(userId) && isValidId(remixId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(remixId)
+        && isValidWorkoutRemix(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(remixId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/biometrics/{dateId} {
+      allow get: if isOwner(userId) && isValidDateId(dateId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidDateId(dateId)
+        && isValidBiometricEntry(incoming(), userId, dateId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidDateId(dateId)
+        && existing().ownerId == request.auth.uid
+        && isValidBiometricEntry(incoming(), userId, dateId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().date == existing().date
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['hrvMs', 'hrv30dAvg', 'rhrBpm', 'rhr30dAvg', 'sleepHours', 'source', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidDateId(dateId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && settingId == 'readiness' && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && settingId == 'readiness'
+        && isValidReadinessSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && settingId == 'readiness'
+        && existing().ownerId == request.auth.uid
+        && isValidReadinessSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['googleSheetInput', 'googleSheetTitle', 'appleWatchEnabled', 'lastSyncedAt', 'updatedAt']);
+      allow delete: if isOwner(userId) && settingId == 'readiness' && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/exerciseWeights/{exerciseKey} {
+      allow get: if isOwner(userId) && isValidId(exerciseKey) && exerciseKey.size() <= 96 && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(exerciseKey) && exerciseKey.size() <= 96
+        && isValidExerciseWeight(incoming(), userId, exerciseKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(exerciseKey) && exerciseKey.size() <= 96
+        && existing().ownerId == request.auth.uid
+        && isValidExerciseWeight(incoming(), userId, exerciseKey)
+        && incoming().ownerId == existing().ownerId
+        && incoming().exerciseKey == existing().exerciseKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['exerciseName', 'lastWeightKg', 'lastReps', 'bestWeightKg', 'sessionsCount', 'lastLoggedAt', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(exerciseKey) && exerciseKey.size() <= 96 && existing().ownerId == request.auth.uid;
+    }
+  }
+}

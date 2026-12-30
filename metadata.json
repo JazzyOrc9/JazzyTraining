@@ -1,0 +1,8 @@
+{
+  "name": "Jazzy Training — מאמן קולי",
+  "description": "מאמן קולי אינטראקטיבי בעברית עם 4 קטגוריות אימון, רמיקס חכם ב-AI, היסטוריית אימונים, סנכרון ענן ומדד מוכנות יומי.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

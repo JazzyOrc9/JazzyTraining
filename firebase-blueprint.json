@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "WorkoutSession": {
+      "title": "WorkoutSession",
+      "description": "A completed or manually logged workout session owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workoutId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "enum": ["lower", "upper", "full_body", "crossfit"]
+        },
+        "workoutTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "durationSec": {
+          "type": "integer"
+        },
+        "completedSets": {
+          "type": "integer"
+        },
+        "totalSets": {
+          "type": "integer"
+        },
+        "totalReps": {
+          "type": "integer"
+        },
+        "exerciseCount": {
+          "type": "integer"
+        },
+        "exerciseNames": {
+          "type": "array"
+        },
+        "isRemix": {
+          "type": "boolean"
+        },
+        "remixedFromTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "effortRating": {
+          "type": "integer"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "workoutId",
+        "categoryId",
+        "workoutTitle",
+        "completedAt",
+        "durationSec",
+        "completedSets",
+        "totalSets",
+        "totalReps",
+        "exerciseCount",
+        "exerciseNames",
+        "isRemix",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutRemix": {
+      "title": "WorkoutRemix",
+      "description": "A user-saved AI remixed workout variation belonging to a category.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "enum": ["lower", "upper", "full_body", "crossfit"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "remixedFromId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "remixedFromTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "remixRationale": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "focusStyle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "exercises": {
+          "type": "array"
+        },
+        "createdAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "categoryId",
+        "title",
+        "subtitle",
+        "remixedFromId",
+        "remixedFromTitle",
+        "remixRationale",
+        "focusStyle",
+        "exercises",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BiometricEntry": {
+      "title": "BiometricEntry",
+      "description": "A single day's private HRV, resting heart rate, and sleep readiness entry owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "hrvMs": {
+          "type": "number"
+        },
+        "hrv30dAvg": {
+          "type": "number"
+        },
+        "rhrBpm": {
+          "type": "number"
+        },
+        "rhr30dAvg": {
+          "type": "number"
+        },
+        "sleepHours": {
+          "type": "number"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["apple_watch", "sheets", "csv", "manual"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "hrvMs",
+        "hrv30dAvg",
+        "rhrBpm",
+        "rhr30dAvg",
+        "sleepHours",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReadinessSettings": {
+      "title": "ReadinessSettings",
+      "description": "Per-user readiness data source preferences (personal Google Sheet URL/title and Apple Watch sync state).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "googleSheetInput": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "googleSheetTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "appleWatchEnabled": {
+          "type": "boolean"
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExerciseWeight": {
+      "title": "ExerciseWeight",
+      "description": "Per-user tracked working weight and rep history for a specific exercise to drive progressive overload recommendations.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "exerciseKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "exerciseName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "lastWeightKg": {
+          "type": "number"
+        },
+        "lastReps": {
+          "type": "integer"
+        },
+        "bestWeightKg": {
+          "type": "number"
+        },
+        "sessionsCount": {
+          "type": "integer"
+        },
+        "lastLoggedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "exerciseKey",
+        "exerciseName",
+        "lastWeightKg",
+        "lastReps",
+        "bestWeightKg",
+        "sessionsCount",
+        "lastLoggedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/workoutSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkoutSession" },
+      "description": "Per-user workout history sessions."
+    },
+    "/users/{userId}/workoutRemixes/{remixId}": {
+      "schema": { "$ref": "#/entities/WorkoutRemix" },
+      "description": "Per-user saved AI workout remixes."
+    },
+    "/users/{userId}/biometrics/{dateId}": {
+      "schema": { "$ref": "#/entities/BiometricEntry" },
+      "description": "Per-user daily biometric readiness records (from Apple Watch, Google Sheets, CSV, or manual entry)."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ReadinessSettings" },
+      "description": "Per-user readiness source preferences (personal Google Sheet link and watch sync config)."
+    },
+    "/users/{userId}/exerciseWeights/{exerciseKey}": {
+      "schema": { "$ref": "#/entities/ExerciseWeight" },
+      "description": "Per-user tracked working weights and progressive overload baselines per exercise."
+    }
+  }
+}
