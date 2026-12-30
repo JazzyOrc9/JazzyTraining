@@ -160,27 +160,89 @@ class AudioCoachEngine {
   private cachedVoices: SpeechSynthesisVoice[] = [];
   private aiQuotaCooldownUntil = loadQuotaCooldownUntil();
   private quotaListeners = new Set<(limited: boolean) => void>();
+  private voiceListeners = new Set<() => void>();
+  private preferredDeviceVoiceURI: string | null = null;
 
   // Decoded Web Audio cache keyed by `${voiceId}:${text}`
   private bufferCache = new Map<string, AudioBuffer>();
   private inflightFetches = new Map<string, Promise<AudioBuffer | null>>();
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const refreshVoices = () => {
+    if (typeof window !== 'undefined') {
+      if ('speechSynthesis' in window) {
+        const refreshVoices = () => {
+          try {
+            this.cachedVoices = window.speechSynthesis.getVoices() || [];
+            for (const listener of this.voiceListeners) {
+              listener();
+            }
+          } catch {
+            // Ignore voice lookup failures
+          }
+        };
+        refreshVoices();
         try {
-          this.cachedVoices = window.speechSynthesis.getVoices() || [];
+          window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
         } catch {
-          // Ignore voice lookup failures
+          // Ignore browsers without addEventListener on speechSynthesis
         }
+      }
+      void this.syncQuotaStatusFromServer();
+    }
+  }
+
+  private async syncQuotaStatusFromServer(): Promise<void> {
+    try {
+      const res = await fetch('/api/tts/status', { method: 'GET' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        quotaLimited?: boolean;
+        retryAfterSec?: number;
       };
-      refreshVoices();
+      if (data.quotaLimited) {
+        this.markAiQuotaLimited(data.retryAfterSec || 3600);
+      } else if (this.aiQuotaCooldownUntil > 0) {
+        this.aiQuotaCooldownUntil = 0;
+        saveQuotaCooldownUntil(0);
+        for (const listener of this.quotaListeners) {
+          listener(false);
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  public getInstalledHebrewVoices(): Array<{ name: string; voiceURI: string }> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+    if (this.cachedVoices.length === 0) {
       try {
-        window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+        this.cachedVoices = window.speechSynthesis.getVoices() || [];
       } catch {
-        // Ignore browsers without addEventListener on speechSynthesis
+        return [];
       }
     }
+    return this.cachedVoices
+      .filter((v) => {
+        const lang = (v.lang || '').toLowerCase();
+        return lang === 'he-il' || lang === 'he' || lang.startsWith('he-') || lang.startsWith('iw');
+      })
+      .map((v) => ({ name: v.name, voiceURI: v.voiceURI }));
+  }
+
+  public subscribeVoices(listener: () => void): () => void {
+    this.voiceListeners.add(listener);
+    return () => {
+      this.voiceListeners.delete(listener);
+    };
+  }
+
+  public setPreferredDeviceVoiceURI(voiceURI: string | null): void {
+    this.preferredDeviceVoiceURI = voiceURI;
+  }
+
+  public getPreferredDeviceVoiceURI(): string | null {
+    return this.preferredDeviceVoiceURI;
   }
 
   public isAiQuotaLimited(): boolean {
@@ -365,6 +427,12 @@ class AudioCoachEngine {
       if (this.cachedVoices.length === 0) {
         this.cachedVoices = window.speechSynthesis.getVoices() || [];
       }
+      if (this.preferredDeviceVoiceURI) {
+        const chosen = this.cachedVoices.find(
+          (v) => v.voiceURI === this.preferredDeviceVoiceURI
+        );
+        if (chosen) return chosen;
+      }
       return pickBestHebrewVoiceForPersona(this.cachedVoices, voiceId);
     } catch {
       return null;
@@ -485,34 +553,20 @@ class AudioCoachEngine {
     const voiceMode: VoiceEngineMode = options?.voiceMode ?? 'ai';
     const voiceId: CoachVoiceId = options?.voiceId ?? 'Kore';
 
+    // Always unlock Web Audio synchronously inside user gestures
+    const unlockedCtx = this.ensureContext();
+
     // Short rep counts ("1".."50") stay instant & local so they never exhaust Free-Tier AI TTS quota
     if (voiceMode === 'device' || isRepCountUtterance(formattedText)) {
       this.speakLocal(formattedText, token, voiceId, onDone);
       return;
     }
 
-    // Natural AI voice mode with persistent browser cache & persona-tuned local Hebrew fallback
-    void (async () => {
-      const buffer = await this.fetchAndDecodeTts(formattedText, voiceId);
-      if (token !== this.activeSpeechToken) return;
-
-      if (!buffer) {
-        this.speakLocal(formattedText, token, voiceId, onDone);
-        return;
-      }
-
-      const ctx = this.ensureContext();
-      if (!ctx) {
-        this.speakLocal(formattedText, token, voiceId, onDone);
-        return;
-      }
-
+    const playDecodedBuffer = (buffer: AudioBuffer, ctx: AudioContext): boolean => {
       try {
         if (ctx.state === 'suspended') {
-          await ctx.resume();
+          void ctx.resume();
         }
-        if (token !== this.activeSpeechToken) return;
-
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.connect(ctx.destination);
@@ -536,10 +590,52 @@ class AudioCoachEngine {
         this.activeFallbackTimer = window.setTimeout(finishOnce, safetyMs);
 
         source.start(0);
+        return true;
       } catch {
-        if (token === this.activeSpeechToken) {
-          this.speakLocal(formattedText, token, voiceId, onDone);
+        return false;
+      }
+    };
+
+    const cacheKey = `${voiceId}:${formattedText.slice(0, 320)}`;
+    const memoryHit = this.bufferCache.get(cacheKey);
+    if (memoryHit && unlockedCtx && playDecodedBuffer(memoryHit, unlockedCtx)) {
+      return;
+    }
+
+    // CRITICAL for Safari/iOS/Chrome: if AI quota is already known to be exhausted,
+    // fall back SYNCHRONOUSLY inside the user gesture before any await so speech is never muted!
+    if (this.isAiQuotaLimited()) {
+      this.speakLocal(formattedText, token, voiceId, onDone);
+      return;
+    }
+
+    // Natural AI voice mode with persistent browser cache & persona-tuned local Hebrew fallback
+    void (async () => {
+      const buffer = await this.fetchAndDecodeTts(formattedText, voiceId);
+      if (token !== this.activeSpeechToken) return;
+
+      if (!buffer) {
+        this.speakLocal(formattedText, token, voiceId, onDone);
+        return;
+      }
+
+      const ctx = this.ensureContext();
+      if (!ctx) {
+        this.speakLocal(formattedText, token, voiceId, onDone);
+        return;
+      }
+
+      if (ctx.state === 'suspended') {
+        try {
+          await ctx.resume();
+        } catch {
+          // Ignore resume errors
         }
+      }
+      if (token !== this.activeSpeechToken) return;
+
+      if (!playDecodedBuffer(buffer, ctx) && token === this.activeSpeechToken) {
+        this.speakLocal(formattedText, token, voiceId, onDone);
       }
     })();
   }

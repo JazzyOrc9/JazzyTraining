@@ -863,6 +863,21 @@ async function startServer() {
     }
   });
 
+  // Lightweight status endpoint (zero Gemini calls) so clients can sync quota cooldown synchronously before clicks
+  app.get('/api/tts/status', (_req: Request, res: Response) => {
+    const audioAi = getAudioAiClient();
+    const now = Date.now();
+    const quotaLimited = now < ttsQuotaCooldownUntil;
+    const retryAfterSec = quotaLimited
+      ? Math.max(60, Math.ceil((ttsQuotaCooldownUntil - now) / 1000))
+      : 0;
+    res.status(200).json({
+      available: Boolean(audioAi) && !quotaLimited,
+      quotaLimited,
+      retryAfterSec,
+    });
+  });
+
   // Natural Hebrew AI Voice Coach TTS endpoint (Gemini 3.8 Flash Lite TTS with in-memory WAV cache)
   app.post('/api/tts', async (req: Request, res: Response) => {
     const ip = req.ip || 'unknown';
